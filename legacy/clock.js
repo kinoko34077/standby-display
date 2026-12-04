@@ -116,12 +116,12 @@
     var requested = {lat:Number(location.lat), lon:Number(location.lon)};
     var generation = ++weatherGeneration;
     if (showWeather) {
-      function failed() {
+      var failed = function () {
         if (generation !== weatherGeneration) return;
         var cached = lastWeather && typeof config.nearbyWeatherLocation === "function" && config.nearbyWeatherLocation(lastWeather, requested);
         text("weather", cached ? lastWeather.data : "⛅--℃");
         apiStatus("weather", cached ? "天気：前回値（更新失敗）" : "天気：未取得");
-      }
+      };
       // Do not keep showing another region while this request is pending.
       if (!lastWeather || typeof config.nearbyWeatherLocation !== "function" || !config.nearbyWeatherLocation(lastWeather, requested)) {
         text("weather", "⛅--℃");

@@ -13,9 +13,36 @@ const bootstrap = await read("bootstrap.js");
 const legacy = await read("legacy/clock.js");
 const config = await read("shared/config.js");
 
+// Acorn's ES5 mode also accepts block-level function declarations that
+// strict ES5 engines may reject. Reuse its AST to enforce the SourceElement
+// boundary without another parser or dependency.
+function assertEs5SourceElements(source) {
+  function visit(node, parent, grandparent) {
+    if (node.type === "FunctionDeclaration") {
+      const inFunctionBody = parent?.type === "BlockStatement" &&
+        (grandparent?.type === "FunctionDeclaration" || grandparent?.type === "FunctionExpression") &&
+        grandparent.body === parent;
+      assert.ok(parent?.type === "Program" || inFunctionBody,
+        "ES5 function declaration outside program or function body");
+    }
+    for (const child of Object.values(node)) {
+      for (const value of Array.isArray(child) ? child : [child]) {
+        if (value && typeof value.type === "string") visit(value, node, parent);
+      }
+    }
+  }
+  visit(parse(source, { ecmaVersion: 5 }));
+}
+
+test("ES5 source-element check rejects block functions but permits normal declarations and expressions", () => {
+  assert.throws(() => assertEs5SourceElements('"use strict"; if (true) { function failed() {} }'));
+  assert.throws(() => assertEs5SourceElements('"use strict"; function outer() { if (true) { function failed() {} } }'));
+  assert.doesNotThrow(() => assertEs5SourceElements('"use strict"; function outer() { function nested() {} if (true) { var failed = function () {}; } }'));
+});
+
 test("all files executed by iOS 9 parse as ES5", async () => {
   for (const file of ["bootstrap.js", "shared/config.js", "legacy/clock.js"]) {
-    assert.doesNotThrow(() => parse(file === "bootstrap.js" ? bootstrap : file === "shared/config.js" ? config : legacy, { ecmaVersion: 5 }));
+    assert.doesNotThrow(() => assertEs5SourceElements(file === "bootstrap.js" ? bootstrap : file === "shared/config.js" ? config : legacy), file);
   }
   const html = await read("legacy/index.html");
   assert.doesNotMatch(html, /type=["']module/);
