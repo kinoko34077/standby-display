@@ -238,6 +238,8 @@ test("runtime-critical same-origin shell assets are represented in the precache"
   }
 
   assert.equal(runtimeRefs.includes("assets/settings-trigger.png"), true);
+  assert.match(indexHtml, /rel="apple-touch-icon" sizes="180x180" href="\.\/apple-touch-icon\.png"/);
+  assert.equal(runtimeRefs.includes("apple-touch-icon.png"), true);
 });
 
 test("external font CDN outage does not block the local PWA install", async () => {

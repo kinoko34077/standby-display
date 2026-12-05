@@ -18,6 +18,7 @@ const PRECACHE_URLS = [
   "./icon.svg",
   "./icon-192.png",
   "./icon-512.png",
+  "./apple-touch-icon.png",
   "./assets/vendor/iro.min.js",
   "./assets/settings-trigger.png",
   "./assets/fonts/dseg7-classic-mini-bold.woff2",
