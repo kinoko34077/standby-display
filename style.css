@@ -1,3 +1,13 @@
+/* Style-7 Digital-7: original WOFF URL declared by CDNFonts' provider CSS.
+   Browser fetches it directly via normal font CORS; no binary is bundled.
+   Freeware use requires author credit; commercial/business use requires permission. */
+@font-face {
+  font-family: "Digital-7";
+  src: local("Digital-7"), url("https://fonts.cdnfonts.com/s/17796/digital-7.woff") format("woff");
+  font-weight: 400;
+  font-style: normal;
+}
+
 @font-face {
   font-family: "DSEG7-Modern";
   src: url("https://unpkg.com/dseg@0.46.0/fonts/DSEG7-Modern/DSEG7Modern-Regular.woff2") format("woff2");
