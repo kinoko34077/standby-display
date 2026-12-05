@@ -29,7 +29,7 @@ test("canonical metadata stays on Workers and external runtime fonts are explici
     ...styleCss.matchAll(/https?:\/\/[^"')]+/g),
   ].map((match) => match[0]);
   assert.deepEqual(externalStyleUrls, [
-    "https://fonts.cdnfonts.com/css/digital-7-mono",
+    "https://fonts.cdnfonts.com/s/17796/digital-7.woff",
     "https://unpkg.com/dseg@0.46.0/fonts/DSEG7-Modern/DSEG7Modern-Regular.woff2",
   ]);
   assert.doesNotMatch(legacyStyleCss, /https?:\/\//);
