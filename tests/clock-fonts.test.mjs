@@ -55,12 +55,13 @@ test("original Digital-7 is externally available as d7, with separate OFL Modern
   assert.match(modern?.family ?? "", /"DSEG7-Modern"/);
 
   const css = await readFile(new URL("style.css", root), "utf8");
-  assert.match(css, /@import url\("https:\/\/fonts\.cdnfonts\.com\/css\/digital-7-mono"\)/);
+  assert.doesNotMatch(css, /fonts\.cdnfonts\.com/);
   assert.match(css, /font-family: "DSEG7-Modern"/);
   assert.match(css, /https:\/\/unpkg\.com\/dseg@0\.46\.0\/fonts\/DSEG7-Modern\/DSEG7Modern-Regular\.woff2/);
   assert.doesNotMatch(css, /digital-7\.ttf/);
 
   const html = await readFile(new URL("index.html", root), "utf8");
+  assert.match(html, /<link\s+rel="stylesheet"\s+href="https:\/\/fonts\.cdnfonts\.com\/css\/digital-7-mono"\s+crossorigin="anonymous"\s*\/?\s*>/);
   assert.match(html, /Digital-7 © Sizenko Alexander \/ Style-7/);
   assert.match(html, /商用・事業用途は別途許諾/);
 

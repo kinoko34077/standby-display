@@ -26,8 +26,9 @@ test("canonical metadata stays on Workers and external runtime fonts are explici
   assert.match(indexHtml, /src="assets\/vendor\/iro\.min\.js"/);
   assert.doesNotMatch(indexHtml, /fonts\.googleapis\.com|cdn\.jsdelivr\.net/);
   const externalStyleUrls = [
-    ...styleCss.matchAll(/https?:\/\/[^"')]+/g),
-  ].map((match) => match[0]);
+    ...Array.from(indexHtml.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*\bhref="(https?:\/\/[^"]+)"/g), (match) => match[1]),
+    ...Array.from(styleCss.matchAll(/https?:\/\/[^"')]+/g), (match) => match[0]),
+  ];
   assert.deepEqual(externalStyleUrls, [
     "https://fonts.cdnfonts.com/css/digital-7-mono",
     "https://unpkg.com/dseg@0.46.0/fonts/DSEG7-Modern/DSEG7Modern-Regular.woff2",

@@ -8,11 +8,16 @@ import { spawn, spawnSync } from "node:child_process";
 import { inflateSync } from "node:zlib";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+// Exercise the production external stylesheet declaration, not a test-only substitute.
+const entryHtml = await readFile(join(root, "index.html"), "utf8");
+const digital7Link = entryHtml.match(/<link\s+rel="stylesheet"\s+href="https:\/\/fonts\.cdnfonts\.com\/css\/digital-7-mono"\s+crossorigin="anonymous"\s*\/?\s*>/);
+if (!digital7Link) throw new Error("Missing production Digital-7 CORS stylesheet");
 const html = String.raw`<!doctype html>
 <html lang="ja">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+${digital7Link[0]}
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
