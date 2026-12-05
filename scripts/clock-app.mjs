@@ -5,7 +5,7 @@ import {
   DEFAULT_SUPPLEMENTAL_DATA,
   STATUS_MESSAGE_TIMEOUT_MS,
 } from "./constants.mjs";
-import { buildViewModel } from "./formatters.mjs";
+import { buildViewModel, formatTime } from "./formatters.mjs";
 import { createKanjiConversionService } from "./kanji-conversion.mjs";
 import { createRenderer } from "./render.mjs";
 import { getDailyRandomColors } from "./random-colors.mjs";
@@ -250,10 +250,10 @@ export function createClockApp({
     const nextDayKey = getDayKey(now);
     const dayChanged = state.lastDayKey !== nextDayKey;
 
-    renderer.renderTime(buildClockView(now).viewModel.time);
-
     if (state.lastMinuteKey !== nextMinuteKey) {
       renderClockView(now);
+    } else {
+      renderer.renderTime(formatTime(now, state.settings.clock));
     }
 
     if (dayChanged && state.settings.visibility.rokuyo) {
