@@ -494,8 +494,10 @@ try{
       (() => {
         const realNow=Date.now.bind(Date), nativeFetch=window.fetch.bind(window);
         const nativeInterval=window.setInterval.bind(window);
-        window.probe={good:false,advance:0,periodic:{}};
-        Date.now=()=>realNow()+window.probe.advance;
+        window.probe={good:false,advance:0,periodic:{},fixedNow:null,dateReads:0,calendarCalls:0};
+        Date.now=()=>window.probe.fixedNow??(realNow()+window.probe.advance);
+        const realGetDay=Date.prototype.getDay;
+        Date.prototype.getDay=function(){window.probe.dateReads++;return realGetDay.call(this);};
         Object.defineProperty(navigator,"geolocation",{configurable:true,value:{getCurrentPosition(success){success({coords:{latitude:35,longitude:139}});}}});
         if(navigator.serviceWorker) navigator.serviceWorker.register=async()=>({addEventListener(){}});
         window.setInterval=(fn,ms,...args)=>{
@@ -508,7 +510,7 @@ try{
           let data;
           if(target.pathname==="/v1/time") data={serverTime:window.probe.good?String(Date.now()):1e20};
           else if(target.pathname==="/v1/weather") data=window.probe.good?{temp:"21.4",weather:"Clear"}:{temp:null};
-          else if(target.pathname==="/v1/calendar/rokuyo") data=[{rokuyo:"友引"}];
+          else if(target.pathname==="/v1/calendar/rokuyo"){window.probe.calendarCalls++;data=[{rokuyo:"友引"}];}
           else if(target.pathname==="/v1/astronomy/moon") data={result:[{age:15}]};
           else return new Response("{}",{status:503});
           return new Response(JSON.stringify(data),{status:200,headers:{"Content-Type":"application/json"}});
@@ -544,6 +546,25 @@ try{
     const line=await client.eval('(()=>{const r=document.querySelector(".time-line").getBoundingClientRect();return {top:r.top,bottom:r.bottom}})()');
     sampleClock(png(capture.data),line);
     console.log("PASS real-entry API degradation/recovery and font fallback (original face not claimed)");
+    // Exercise the actual scheduled modern clock callback without waiting
+    // for wall-clock minute/day boundaries. Existing API fixtures stay active.
+    await client.eval('window.probe.fixedNow=new Date(2026,0,15,12,0,10,500).getTime();true');
+    await waitFor('document.getElementById("hour").textContent==="12" && document.getElementById("minute").textContent==="00"');
+    const oldSeconds=await client.eval('document.getElementById("seconds").textContent');
+    await client.eval('window.probe.dateReads=0;window.probe.fixedNow+=1000;true');
+    await waitFor('document.getElementById("seconds").textContent!=='+JSON.stringify(oldSeconds));
+    const within=await client.eval('window.probe.dateReads');
+    assert(within===0,"Same-minute tick recomputed the date: "+within);
+    await client.eval('window.probe.dateReads=0;window.probe.fixedNow+=60000;true');
+    await waitFor('document.getElementById("minute").textContent==="01"');
+    const boundary=await client.eval('window.probe.dateReads');
+    assert(boundary===1,"Minute boundary did not render exactly once: "+boundary);
+    const oldDate=await client.eval('document.getElementById("wareki-line2").textContent');
+    const oldCalendarCalls=await client.eval('window.probe.calendarCalls');
+    await client.eval('window.probe.fixedNow+=86400000;true');
+    await waitFor('document.getElementById("wareki-line2").textContent!=='+JSON.stringify(oldDate));
+    await waitFor('window.probe.calendarCalls>'+oldCalendarCalls);
+    console.log("PASS actual clock tick date reads",within,boundary,"and day rollover/calendar refresh");
     await client.call("Page.removeScriptToEvaluateOnNewDocument",{identifier:setup.identifier});
     await client.call("Network.setBlockedURLs",{urls:[]});
     await client.call("Network.setCacheDisabled",{cacheDisabled:false});
