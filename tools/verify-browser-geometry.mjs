@@ -359,6 +359,44 @@ try{
   client=new CDP(ws);
   await client.call("Page.enable");
   await client.call("Runtime.enable");
+  // Observe the existing external Digital-7 path, without changing loading,
+  // request policy, geometry thresholds or required font-face assertions.
+  const fontRequests = new Map();
+  const reported = new Set();
+  const reportFontNetwork = (detail) => {
+    const key = JSON.stringify(detail);
+    if (!reported.has(key)) {
+      reported.add(key);
+      console.log("DIGITAL7 NETWORK", key);
+    }
+  };
+  ws.addEventListener("message", event => {
+    const {method, params = {}} = JSON.parse(event.data);
+    if (method === "Network.requestWillBeSent") {
+      let requestUrl;
+      try { requestUrl = new URL(params.request.url); } catch { return; }
+      if (requestUrl.hostname === "fonts.cdnfonts.com" &&
+          (requestUrl.pathname === "/css/digital-7-mono" ||
+           requestUrl.pathname.startsWith("/s/17796/"))) {
+        fontRequests.set(params.requestId, requestUrl.pathname);
+        reportFontNetwork({path:requestUrl.pathname, event:"request"});
+      }
+    } else if (method === "Network.responseReceived" || method === "Network.loadingFailed") {
+      const path = fontRequests.get(params.requestId);
+      if (!path) return;
+      if (method === "Network.responseReceived") {
+        reportFontNetwork({path, event:"response", status:params.response.status,
+          mime:params.response.mimeType, fromDiskCache:params.response.fromDiskCache});
+      } else {
+        reportFontNetwork({path, event:"failed", error:params.errorText,
+          blockedReason:params.blockedReason, corsError:params.corsErrorStatus?.corsError});
+        fontRequests.delete(params.requestId);
+      }
+    } else if (method === "Network.loadingFinished") {
+      fontRequests.delete(params.requestId);
+    }
+  });
+  await client.call("Network.enable");
   for(const scenario of cases){
     const {font,viewport,mode,size,tracking}=scenario;
     const ident=font+" "+viewport.width+"x"+viewport.height+" "+mode+" size="+size+" tracking="+tracking;
