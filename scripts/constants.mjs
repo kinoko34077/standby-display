@@ -1,3 +1,5 @@
+import "../shared/config.js";
+
 export const DEFAULT_SETTINGS = Object.freeze({
   clock: {
     showSeconds: true,
@@ -63,7 +65,9 @@ export const DATA_REFRESH_INTERVAL_MS = 15 * 60 * 1000;
 export const WEATHER_CACHE_TTL_MS = 15 * 60 * 1000;
 export const LOCATION_CACHE_MAX_AGE_MS = 15 * 60 * 1000;
 export const API_REQUEST_TIMEOUT_MS = 8000;
-export const WEATHER_CACHE_LOCATION_TOLERANCE = 0.01;
+// Compatibility export: older cached services still import this name.
+// The literal is solely a fallback for a cached pre-contract config.
+export const WEATHER_CACHE_LOCATION_TOLERANCE = (typeof window !== "undefined" ? window : globalThis).StandbyConfig?.weatherLocationTolerance ?? 0.01;
 export const WEATHER_CACHE_KEY = "standby-display:weather-cache";
 export const SETTINGS_STORAGE_KEY = "standby-display:settings";
 export const STATUS_MESSAGE_TIMEOUT_MS = 2200;
@@ -113,8 +117,6 @@ export const CLOCK_FONT_OPTIONS = Object.freeze([
     normalization: Object.freeze({
       sizeScale: 1,
       trackingEm: 0,
-      // Adjust the synthetic hex prefix for original Digital-7's wider bearings.
-      prefixShiftEm: -0.063,
     }),
   },
   {
@@ -126,7 +128,6 @@ export const CLOCK_FONT_OPTIONS = Object.freeze([
       sizeScale: 0.655,
       trackingEm: -0.081,
       secondaryTrackingEm: 0,
-      prefixShiftEm: -0.006,
     }),
   },
   {
@@ -138,7 +139,6 @@ export const CLOCK_FONT_OPTIONS = Object.freeze([
       sizeScale: 0.655,
       trackingEm: -0.081,
       secondaryTrackingEm: 0,
-      prefixShiftEm: -0.006,
     }),
   },
   {
@@ -149,7 +149,6 @@ export const CLOCK_FONT_OPTIONS = Object.freeze([
     normalization: Object.freeze({
       sizeScale: 1.018,
       trackingEm: -0.07,
-      prefixShiftEm: -0.041,
     }),
   },
   {
@@ -160,7 +159,6 @@ export const CLOCK_FONT_OPTIONS = Object.freeze([
     normalization: Object.freeze({
       sizeScale: 0.907,
       trackingEm: -0.183,
-      prefixShiftEm: -0.047,
     }),
   },
 ]);

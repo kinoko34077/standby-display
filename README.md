@@ -65,7 +65,7 @@ GitHub Pages版（`https://kinoko34077.github.io/standby-display/`）も同じ�
 
 色選択には、タッチスクリーン対応・HSL/HSV 対応の [iro.js](https://iro.js.org/) 5.5.2 を
 `assets/vendor/iro.min.js`へ同梱して使用します。読み込み失敗時は標準カラーピッカーへ戻ります。
-時計フォントの旧`d7`設定IDは**元のDigital-7（Style-7 / Sizenko Alexander）**に復元しています。フォントファイルの直接同梱・再配布はせず、[CDNFonts](https://www.cdnfonts.com/digital-7-mono.font) の公開Webフォント用CSS（`https://fonts.cdnfonts.com/css/digital-7-mono`）からブラウザが読み込みます。`dseg7-modern`は別の選択肢として維持し、外部Digital-7が使えない環境ではOFLのDSEG7 Modern等へフォールバックします。
+時計フォントの旧`d7`設定IDは**元のDigital-7（Style-7 / Sizenko Alexander）**に復元しています。フォントファイルの直接同梱・再配布はせず、[CDNFonts](https://www.cdnfonts.com/digital-7-mono.font) の公開Webフォント用CSSが指定する原字WOFF（`https://fonts.cdnfonts.com/s/17796/digital-7.woff`）をブラウザが直接読み込みます。CSSの中間取得は行いません。`dseg7-modern`は別の選択肢として維持し、外部Digital-7が使えない環境ではOFLのDSEG7 Modern等へフォールバックします。
 
 **Digital-7の使用条件：** 著作者は Sizenko Alexander / Style-7 です。作者の付属readmeは、作者のクレジットを伴うフリーウェア利用と埋め込みを認めていますが、商用・事業利用には別途許諾を要求しています。<https://urbanfonts.com/free-font/digital-7-1>。第三者のCDNから配信されていること自体は権利の拡大を意味しません。商用化する際は、サイトの収益化形態も含めて権利確認・許諾が必要です。CDNの利用可否や配信状態は提供元に依存し、初回オフライン時はDigital-7以外の書体へフォールバックする可能性があります。
 
@@ -161,6 +161,7 @@ APIは自動デプロイせず、変更時にテスト・`npx wrangler deploy --
 API変更時の注意点:
 
 - 時計画面が利用するv1レスポンス形式とクエリ仕様は後方互換を維持する
+- 時刻の`serverTime`（Unix ms）と天気の`temp`（℃）は、有限な数値または一意に解釈できる十進数文字列として共通判定する。空・null・真偽・部分数値・Date表現不能な時刻などは採用しない。失敗時は時計を前回同期値または端末時刻で継続、天気は同一地点近傍の最終正常値（更新失敗表示付き）または未取得表示へ縮退する。既存周期で再取得し正常復帰時に固定位置の通知を解除する。
 - APIのルートやレスポンスを変更する場合は、先に`standby-display`側の利用箇所を確認する
 - Service Binding名やAPIホストを変更した場合は、APIと時計画面の両方を個別に検証する
 - APIの本番デプロイ後は、時刻・天気・六曜・月情報の全ルートを疎通確認する
