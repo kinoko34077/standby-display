@@ -65,7 +65,7 @@ GitHub Pages版（`https://kinoko34077.github.io/standby-display/`）も同じ�
 
 色選択には、タッチスクリーン対応・HSL/HSV 対応の [iro.js](https://iro.js.org/) 5.5.2 を
 `assets/vendor/iro.min.js`へ同梱して使用します。読み込み失敗時は標準カラーピッカーへ戻ります。
-時計フォントの旧`d7`設定IDは**元のDigital-7（Style-7 / Sizenko Alexander）**に復元しています。フォントファイルの直接同梱・再配布はせず、[CDNFonts](https://www.cdnfonts.com/digital-7-mono.font) の公開Webフォント用CSS（`https://fonts.cdnfonts.com/css/digital-7-mono`）からブラウザが読み込みます。`dseg7-modern`は別の選択肢として維持し、外部Digital-7が使えない環境ではOFLのDSEG7 Modern等へフォールバックします。
+時計フォントの旧`d7`設定IDは**元のDigital-7（Style-7 / Sizenko Alexander）**に復元しています。フォントファイルの直接同梱・再配布はせず、[CDNFonts](https://www.cdnfonts.com/digital-7-mono.font) の公開Webフォント用CSSが指定する原字WOFF（`https://fonts.cdnfonts.com/s/17796/digital-7.woff`）をブラウザが直接読み込みます。CSSの中間取得は行いません。`dseg7-modern`は別の選択肢として維持し、外部Digital-7が使えない環境ではOFLのDSEG7 Modern等へフォールバックします。
 
 **Digital-7の使用条件：** 著作者は Sizenko Alexander / Style-7 です。作者の付属readmeは、作者のクレジットを伴うフリーウェア利用と埋め込みを認めていますが、商用・事業利用には別途許諾を要求しています。<https://urbanfonts.com/free-font/digital-7-1>。第三者のCDNから配信されていること自体は権利の拡大を意味しません。商用化する際は、サイトの収益化形態も含めて権利確認・許諾が必要です。CDNの利用可否や配信状態は提供元に依存し、初回オフライン時はDigital-7以外の書体へフォールバックする可能性があります。
 
