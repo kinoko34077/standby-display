@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { createReadStream, existsSync } from "node:fs";
+import { createReadStream, existsSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, extname, join, resolve, sep } from "node:path";
@@ -153,7 +153,7 @@ async function serve() {
       return;
     }
     const full = resolve(root, "." + requestPath);
-    if (!full.startsWith(root + sep) || !existsSync(full)) {
+    if (!full.startsWith(root + sep) || !existsSync(full) || !statSync(full).isFile()) {
       res.writeHead(404);
       res.end("Not found");
       return;
@@ -359,6 +359,44 @@ try{
   client=new CDP(ws);
   await client.call("Page.enable");
   await client.call("Runtime.enable");
+  // Observe the existing external Digital-7 path, without changing loading,
+  // request policy, geometry thresholds or required font-face assertions.
+  const fontRequests = new Map();
+  const reported = new Set();
+  const reportFontNetwork = (detail) => {
+    const key = JSON.stringify(detail);
+    if (!reported.has(key)) {
+      reported.add(key);
+      console.log("DIGITAL7 NETWORK", key);
+    }
+  };
+  ws.addEventListener("message", event => {
+    const {method, params = {}} = JSON.parse(event.data);
+    if (method === "Network.requestWillBeSent") {
+      let requestUrl;
+      try { requestUrl = new URL(params.request.url); } catch { return; }
+      if (requestUrl.hostname === "fonts.cdnfonts.com" &&
+          (requestUrl.pathname === "/css/digital-7-mono" ||
+           requestUrl.pathname.startsWith("/s/17796/"))) {
+        fontRequests.set(params.requestId, requestUrl.pathname);
+        reportFontNetwork({path:requestUrl.pathname, event:"request"});
+      }
+    } else if (method === "Network.responseReceived" || method === "Network.loadingFailed") {
+      const path = fontRequests.get(params.requestId);
+      if (!path) return;
+      if (method === "Network.responseReceived") {
+        reportFontNetwork({path, event:"response", status:params.response.status,
+          mime:params.response.mimeType, fromDiskCache:params.response.fromDiskCache});
+      } else {
+        reportFontNetwork({path, event:"failed", error:params.errorText,
+          blockedReason:params.blockedReason, corsError:params.corsErrorStatus?.corsError});
+        fontRequests.delete(params.requestId);
+      }
+    } else if (method === "Network.loadingFinished") {
+      fontRequests.delete(params.requestId);
+    }
+  });
+  await client.call("Network.enable");
   for(const scenario of cases){
     const {font,viewport,mode,size,tracking}=scenario;
     const ident=font+" "+viewport.width+"x"+viewport.height+" "+mode+" size="+size+" tracking="+tracking;
@@ -443,6 +481,206 @@ try{
       console.log("PASS",ident,"ink-center-x="+error.toFixed(2)+"px","ink-center-y="+yError.toFixed(2)+"px");
     }catch(e){
       failed++;console.error("FAIL",ident,e.message);
+    }
+  }
+  // A separate real-entry test deliberately denies external font delivery
+  // and injects recoverable API failures. It cannot count as original-font
+  // geometry coverage; the existing exact-face assertions above remain.
+  try {
+    await client.call("Network.enable");
+    await client.call("Network.setCacheDisabled",{cacheDisabled:true});
+    await client.call("Network.setBlockedURLs",{urls:["*fonts.cdnfonts.com/*","*unpkg.com/*"]});
+    const setup = await client.call("Page.addScriptToEvaluateOnNewDocument",{source:`
+      (() => {
+        const realNow=Date.now.bind(Date), nativeFetch=window.fetch.bind(window);
+        const nativeInterval=window.setInterval.bind(window);
+        window.probe={good:false,advance:0,periodic:{},fixedNow:null,dateReads:0,calendarCalls:0};
+        Date.now=()=>window.probe.fixedNow??(realNow()+window.probe.advance);
+        const realGetDay=Date.prototype.getDay;
+        Date.prototype.getDay=function(){window.probe.dateReads++;return realGetDay.call(this);};
+        Object.defineProperty(navigator,"geolocation",{configurable:true,value:{getCurrentPosition(success){success({coords:{latitude:35,longitude:139}});}}});
+        if(navigator.serviceWorker) navigator.serviceWorker.register=async()=>({addEventListener(){}});
+        window.setInterval=(fn,ms,...args)=>{
+          if(ms===900000||ms===3600000) window.probe.periodic[ms]=()=>fn(...args);
+          return nativeInterval(fn,ms,...args);
+        };
+        window.fetch=async(input,init)=>{
+          const target=new URL(typeof input==="string"?input:input.url,location.href);
+          if(target.hostname!=="api.kinotch.workers.dev")return nativeFetch(input,init);
+          let data;
+          if(target.pathname==="/v1/time") data={serverTime:window.probe.good?String(Date.now()):1e20};
+          else if(target.pathname==="/v1/weather") data=window.probe.good?{temp:"21.4",weather:"Clear"}:{temp:null};
+          else if(target.pathname==="/v1/calendar/rokuyo"){window.probe.calendarCalls++;data=[{rokuyo:"友引"}];}
+          else if(target.pathname==="/v1/astronomy/moon") data={result:[{age:15}]};
+          else return new Response("{}",{status:503});
+          return new Response(JSON.stringify(data),{status:200,headers:{"Content-Type":"application/json"}});
+        };
+      })();
+    `});
+    await client.call("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:1,mobile:true});
+    await client.call("Page.navigate",{url:new URL("/index.html?clockfont=d7",url).href});
+    async function waitFor(expr) {
+      for(let i=0;i<100;i++){try{if(await client.eval(expr,4000))return;}catch{}await sleep(100);}
+      throw Error("Recovery probe did not reach "+expr);
+    }
+    await waitFor('document.documentElement.dataset.clockMode==="modern" && document.getElementById("api-status")?.textContent.includes("天気：未取得") && document.getElementById("api-status").textContent.includes("端末時刻")');
+    const snapshot='JSON.stringify([document.querySelector(".clock-panel"),document.querySelector(".settings-trigger-layer")].map(el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}))';
+    const before=await client.eval(snapshot);
+    assert(await client.eval('/^\\d{2}$/.test(document.getElementById("hour").textContent) && document.getElementById("hour").textContent!=="88" && document.getElementById("weather").textContent.includes("--")'),"Degraded clock/weather invalid");
+    const seconds=await client.eval('document.getElementById("seconds").textContent');
+    await waitFor('document.getElementById("seconds").textContent!=='+JSON.stringify(seconds));
+    assert(await client.eval('document.fonts.ready.then(()=>!Array.from(document.fonts).some(f=>f.family.replace(/^[\'"]|[\'"]$/g,"")==="Digital-7"&&f.status==="loaded"))'),"Original face unexpectedly loaded under blocked network");
+    await client.eval('window.probe.good=true;window.probe.periodic[3600000]();window.probe.periodic[900000]();true');
+    await waitFor('document.getElementById("weather").textContent==="☀21℃" && document.getElementById("api-status").textContent===""');
+    assert(await client.eval(snapshot)===before,"Degradation/recovery moved clock or control container");
+    await client.eval('window.probe.good=false;window.probe.advance=960000;window.probe.periodic[3600000]();window.probe.periodic[900000]();true');
+    await waitFor('document.getElementById("api-status").textContent.includes("前回同期値") && document.getElementById("api-status").textContent.includes("前回値（更新失敗）")');
+    assert(await client.eval('document.getElementById("weather").textContent==="☀21℃"'),"Last good weather was lost");
+    assert(await client.eval(snapshot)===before,"Status changed layout");
+    await client.eval('document.getElementById("settings-open").click();true');
+    await waitFor('document.body.dataset.settingsOpen==="true"');
+    await client.eval('document.getElementById("settings-close").click();true');
+    await waitFor('document.body.dataset.settingsOpen==="false"');
+    const capture=await client.call("Page.captureScreenshot",{format:"png",captureBeyondViewport:false});
+    await writeFile(join(artifactDir,"api-and-font-degraded-entry.png"),Buffer.from(capture.data,"base64"));
+    const line=await client.eval('(()=>{const r=document.querySelector(".time-line").getBoundingClientRect();return {top:r.top,bottom:r.bottom}})()');
+    sampleClock(png(capture.data),line);
+    console.log("PASS real-entry API degradation/recovery and font fallback (original face not claimed)");
+    // Exercise the actual scheduled modern clock callback without waiting
+    // for wall-clock minute/day boundaries. Existing API fixtures stay active.
+    await client.eval('window.probe.fixedNow=new Date(2026,0,15,12,0,10,500).getTime();true');
+    await waitFor('document.getElementById("hour").textContent==="12" && document.getElementById("minute").textContent==="00"');
+    const oldSeconds=await client.eval('document.getElementById("seconds").textContent');
+    await client.eval('window.probe.dateReads=0;window.probe.fixedNow+=1000;true');
+    await waitFor('document.getElementById("seconds").textContent!=='+JSON.stringify(oldSeconds));
+    const within=await client.eval('window.probe.dateReads');
+    assert(within===0,"Same-minute tick recomputed the date: "+within);
+    await client.eval('window.probe.dateReads=0;window.probe.fixedNow+=60000;true');
+    await waitFor('document.getElementById("minute").textContent==="01"');
+    const boundary=await client.eval('window.probe.dateReads');
+    assert(boundary===1,"Minute boundary did not render exactly once: "+boundary);
+    const oldDate=await client.eval('document.getElementById("wareki-line2").textContent');
+    const oldCalendarCalls=await client.eval('window.probe.calendarCalls');
+    await client.eval('window.probe.fixedNow+=86400000;true');
+    await waitFor('document.getElementById("wareki-line2").textContent!=='+JSON.stringify(oldDate));
+    await waitFor('window.probe.calendarCalls>'+oldCalendarCalls);
+    console.log("PASS actual clock tick date reads",within,boundary,"and day rollover/calendar refresh");
+    await client.call("Page.removeScriptToEvaluateOnNewDocument",{identifier:setup.identifier});
+    await client.call("Network.setBlockedURLs",{urls:[]});
+    await client.call("Network.setCacheDisabled",{cacheDisabled:false});
+  }catch(e){
+    failed++;console.error("FAIL real-entry API degradation/recovery and font fallback",e.message);
+  }
+  // Real settings interaction regression: background-random changes must not
+  // unmount the inspector, and users must be able to close/reopen it.
+  for (const viewport of [{width:390,height:844},{width:1100,height:650}]) {
+    const ident="settings-random "+viewport.width+"x"+viewport.height;
+    try {
+      await client.call("Emulation.setDeviceMetricsOverride",{
+        width:viewport.width,height:viewport.height,deviceScaleFactor:1,mobile:true,
+      });
+      await client.call("Page.navigate",{url:new URL("/index.html",url).href});
+      // CDP Page.navigate can return while the previous document's JS context
+      // still exists. Poll from the host so navigation invalidations are retried.
+      let ready=false;
+      for(let attempt=0;attempt<120;attempt++) {
+        try {
+          ready=Boolean(await client.eval('location.pathname === "/index.html" && document.readyState !== "loading" && document.getElementById("settings-overlay") && document.getElementById("settings-open")',3000));
+          if(ready)break;
+        }catch{}
+        await sleep(100);
+      }
+      assert(ready,"Settings destination document did not become ready");
+      const result=await client.eval(`(async () => {
+        const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+        let overlay,entry;
+        // Page.navigate returns before DOM parsing and module listener setup.
+        for(let i=0;i<120;i++){
+          overlay=document.getElementById("settings-overlay");
+          entry=document.getElementById("settings-open");
+          if(overlay && entry)break;
+          await sleep(100);
+        }
+        if(!overlay || !entry)throw Error("Settings controls missing after navigation");
+        for(let i=0;i<100 && overlay.hidden;i++){
+          entry.click();
+          if(!overlay.hidden)break;
+          await sleep(100);
+        }
+        const snapshots=[];
+        const snapshot=(phase)=>{
+          const shell=document.querySelector(".settings-shell");
+          snapshots.push({
+            phase,hidden:overlay.hidden,display:getComputedStyle(overlay).display,
+            shellWidth:shell.getBoundingClientRect().width,
+            mobileBlur:getComputedStyle(shell).backdropFilter,
+            state:document.body.dataset.settingsOpen,
+            random:document.getElementById("setting-random-colors").checked,
+            background:document.getElementById("setting-random-background").checked,
+          });
+        };
+        snapshot("open");
+        document.getElementById("settings-category-clock").click();
+        await sleep(100);
+        const edges=el=>{
+          const r=el.getBoundingClientRect();
+          return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};
+        };
+        const numericAlignment=["clock-size","clock-letter-spacing"].map(name=>{
+          const input=document.getElementById("setting-"+name+"-value");
+          const slider=document.getElementById("setting-"+name);
+          const unit=input.parentElement.querySelector(".slider-unit");
+          const range=document.createRange();
+          range.selectNodeContents(unit);
+          input.focus();
+          const focused=document.activeElement===input;
+          const outline=getComputedStyle(input).outlineStyle;
+          input.blur();
+          return {input:edges(input),unit:edges(unit),text:edges(range),
+            slider:edges(slider),row:edges(input.closest(".control-row")),
+            shell:edges(document.querySelector(".settings-shell")),focused,outline,
+            unitText:unit.textContent,numberType:input.type};
+        });
+        document.getElementById("settings-category-color").click();
+        document.getElementById("setting-random-colors").click();
+        await sleep(100);
+        snapshot("random");
+        document.getElementById("setting-random-background").click();
+        await sleep(100);
+        snapshot("background");
+        document.getElementById("settings-close").click();
+        snapshot("close");
+        document.getElementById("settings-open").click();
+        snapshot("reopen");
+        return {snapshots,numericAlignment};
+      })()`);
+      const {snapshots,numericAlignment}=result;
+      const visible=x=>!x.hidden&&x.display!=="none"&&x.shellWidth>0&&x.state==="true";
+      assert(snapshots.length===5 && visible(snapshots[0]) && visible(snapshots[1]) &&
+        visible(snapshots[2]) && visible(snapshots[4]),"Settings disappeared: "+JSON.stringify(snapshots));
+      assert(snapshots[3].hidden && snapshots[3].state==="false","Settings could not close");
+      assert(snapshots[0].random!==snapshots[1].random &&
+        snapshots[1].background!==snapshots[2].background,"Random control did not toggle");
+      if(viewport.width<=800){
+        assert(snapshots[2].mobileBlur==="none","Mobile fullscreen backdrop blur remains enabled");
+      }
+      const [size,spacing]=numericAlignment;
+      assert(size.unitText==="%" && spacing.unitText==="em","Numeric units changed");
+      const near=(a,b)=>Math.abs(a-b)<=1;
+      assert(near(size.input.left,spacing.input.left) && near(size.input.right,spacing.input.right) &&
+        near(size.unit.left,spacing.unit.left) && near(size.unit.right,spacing.unit.right) &&
+        near(size.text.left,spacing.text.left),"Numeric boxes or units not aligned: "+JSON.stringify(numericAlignment));
+      for(const x of numericAlignment){
+        assert(x.numberType==="number" && x.focused && x.input.width>0 && x.input.height>0 && x.slider.width>0 &&
+          x.text.width>0 && x.text.left>=x.unit.left-1 && x.text.right<=x.unit.right+1 &&
+          x.input.left>=x.row.left-1 && x.unit.right<=x.row.right+1 &&
+          x.input.left>=x.shell.left-1 && x.unit.right<=Math.min(x.shell.right,viewport.width)+1,
+          "Numeric control clipped or not focusable: "+JSON.stringify(x));
+      }
+      console.log("PASS settings-numeric",viewport.width+"x"+viewport.height,JSON.stringify(numericAlignment));
+      console.log("PASS",ident,"random toggles and close/reopen");
+    }catch(error){
+      failed++;console.error("FAIL",ident,error.message);
     }
   }
   ws.close();

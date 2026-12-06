@@ -1,6 +1,12 @@
-/* Style-7 Digital-7: provider-hosted CSS. Freeware use requires author credit;
-   commercial/business use requires separate permission. No binary is bundled. */
-@import url("https://fonts.cdnfonts.com/css/digital-7-mono");
+/* Style-7 Digital-7: original WOFF URL declared by CDNFonts' provider CSS.
+   Browser fetches it directly via normal font CORS; no binary is bundled.
+   Freeware use requires author credit; commercial/business use requires permission. */
+@font-face {
+  font-family: "Digital-7";
+  src: local("Digital-7"), url("https://fonts.cdnfonts.com/s/17796/digital-7.woff") format("woff");
+  font-weight: 400;
+  font-style: normal;
+}
 
 @font-face {
   font-family: "DSEG7-Modern";
@@ -896,6 +902,10 @@ body[data-settings-open="true"] .settings-trigger-layer {
     width: 100%;
     border-left: 0;
     box-shadow: none;
+    /* Fullscreen mobile settings nearly cover the clock; blurring the live
+       background requires repeated compositor work on every color change. */
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 
   .settings-toolbar {
@@ -1002,3 +1012,7 @@ body[data-settings-open="true"] .settings-trigger-layer {
   }
 
 }
+
+/* Out-of-flow diagnostic: data degradation never moves clock or controls. */
+.api-status { position: fixed; right: 8px; bottom: 8px; z-index: 3; max-width: 48%; font: 12px/1.3 sans-serif; color: inherit; opacity: .85; pointer-events: none; text-align: right; }
+.api-status:empty { display: none; }
