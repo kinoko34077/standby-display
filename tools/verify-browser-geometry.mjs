@@ -591,7 +591,7 @@ try{
         await sleep(100);
       }
       assert(ready,"Settings destination document did not become ready");
-      const snapshots=await client.eval(`(async () => {
+      const result=await client.eval(`(async () => {
         const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
         let overlay,entry;
         // Page.navigate returns before DOM parsing and module listener setup.
@@ -620,6 +620,27 @@ try{
           });
         };
         snapshot("open");
+        document.getElementById("settings-category-clock").click();
+        await sleep(100);
+        const edges=el=>{
+          const r=el.getBoundingClientRect();
+          return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};
+        };
+        const numericAlignment=["clock-size","clock-letter-spacing"].map(name=>{
+          const input=document.getElementById("setting-"+name+"-value");
+          const slider=document.getElementById("setting-"+name);
+          const unit=input.parentElement.querySelector(".slider-unit");
+          const range=document.createRange();
+          range.selectNodeContents(unit);
+          input.focus();
+          const focused=document.activeElement===input;
+          const outline=getComputedStyle(input).outlineStyle;
+          input.blur();
+          return {input:edges(input),unit:edges(unit),text:edges(range),
+            slider:edges(slider),row:edges(input.closest(".control-row")),
+            shell:edges(document.querySelector(".settings-shell")),focused,outline,
+            unitText:unit.textContent,numberType:input.type};
+        });
         document.getElementById("settings-category-color").click();
         document.getElementById("setting-random-colors").click();
         await sleep(100);
@@ -631,8 +652,9 @@ try{
         snapshot("close");
         document.getElementById("settings-open").click();
         snapshot("reopen");
-        return snapshots;
+        return {snapshots,numericAlignment};
       })()`);
+      const {snapshots,numericAlignment}=result;
       const visible=x=>!x.hidden&&x.display!=="none"&&x.shellWidth>0&&x.state==="true";
       assert(snapshots.length===5 && visible(snapshots[0]) && visible(snapshots[1]) &&
         visible(snapshots[2]) && visible(snapshots[4]),"Settings disappeared: "+JSON.stringify(snapshots));
@@ -642,6 +664,20 @@ try{
       if(viewport.width<=800){
         assert(snapshots[2].mobileBlur==="none","Mobile fullscreen backdrop blur remains enabled");
       }
+      const [size,spacing]=numericAlignment;
+      assert(size.unitText==="%" && spacing.unitText==="em","Numeric units changed");
+      const near=(a,b)=>Math.abs(a-b)<=1;
+      assert(near(size.input.left,spacing.input.left) && near(size.input.right,spacing.input.right) &&
+        near(size.unit.left,spacing.unit.left) && near(size.unit.right,spacing.unit.right) &&
+        near(size.text.left,spacing.text.left),"Numeric boxes or units not aligned: "+JSON.stringify(numericAlignment));
+      for(const x of numericAlignment){
+        assert(x.numberType==="number" && x.focused && x.input.width>0 && x.input.height>0 && x.slider.width>0 &&
+          x.text.width>0 && x.text.left>=x.unit.left-1 && x.text.right<=x.unit.right+1 &&
+          x.input.left>=x.row.left-1 && x.unit.right<=x.row.right+1 &&
+          x.input.left>=x.shell.left-1 && x.unit.right<=Math.min(x.shell.right,viewport.width)+1,
+          "Numeric control clipped or not focusable: "+JSON.stringify(x));
+      }
+      console.log("PASS settings-numeric",viewport.width+"x"+viewport.height,JSON.stringify(numericAlignment));
       console.log("PASS",ident,"random toggles and close/reopen");
     }catch(error){
       failed++;console.error("FAIL",ident,error.message);
